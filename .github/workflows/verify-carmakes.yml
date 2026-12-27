@@ -1,0 +1,123 @@
+name: Implement and verify car makes and models
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-carmakes.yml']
+permissions:
+  contents: write
+jobs:
+  verify-carmakes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Implement car make and car model database tables and endpoints
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('server/dealers/models.py')
+          code = p.read_text()
+          if 'class CarMake(' not in code:
+              p.write_text(code + '''
+
+          class CarMake(models.Model):
+              name = models.CharField(max_length=100, unique=True)
+              description = models.TextField(blank=True)
+              def __str__(self):
+                  return self.name
+
+          class CarModel(models.Model):
+              car_make = models.ForeignKey(CarMake, related_name='car_models', on_delete=models.CASCADE)
+              name = models.CharField(max_length=100)
+              type = models.CharField(max_length=50)
+              year = models.PositiveSmallIntegerField()
+              class Meta:
+                  constraints = [models.UniqueConstraint(fields=['car_make', 'name', 'year'], name='unique_car_model_year')]
+              def __str__(self):
+                  return f'{self.car_make.name} {self.name} ({self.year})'
+          ''')
+          p = Path('server/dealers/admin.py')
+          code = p.read_text()
+          if 'from .models import CarMake, CarModel' not in code:
+              p.write_text(code + '\nfrom .models import CarMake, CarModel\nadmin.site.register(CarMake)\nadmin.site.register(CarModel)\n')
+          p = Path('server/dealers/views.py')
+          code = p.read_text()
+          if 'def get_cars(' not in code:
+              p.write_text(code + '''
+
+          from .models import CarMake, CarModel
+
+          @require_GET
+          def get_carmakes(request):
+              makes = CarMake.objects.order_by('id')
+              return JsonResponse({'status': 200, 'makes': [{'id': m.id, 'name': m.name} for m in makes]})
+
+          @require_GET
+          def get_cars(request):
+              cars = CarModel.objects.select_related('car_make').order_by('id')
+              return JsonResponse({'status': 200, 'cars': [{'id': c.id, 'CarMake': c.car_make.name, 'CarModel': c.name, 'type': c.type, 'year': c.year} for c in cars]})
+          ''')
+          p = Path('server/dealership/urls.py')
+          code = p.read_text()
+          if 'from dealers.views import get_carmakes, get_cars' not in code:
+              p.write_text(code + "\nfrom dealers.views import get_carmakes, get_cars\nurlpatterns += [\n    path('djangoapp/get_carmakes', get_carmakes, name='get_carmakes'),\n    path('djangoapp/get_cars', get_cars, name='get_cars'),\n]\n")
+          catalog = [
+              ('Ford', [('F-150', 'Truck'), ('Mustang', 'Coupe')]),
+              ('Toyota', [('Corolla', 'Sedan'), ('RAV4', 'SUV')]),
+              ('Honda', [('Civic', 'Sedan'), ('CR-V', 'SUV')]),
+              ('Chevrolet', [('Silverado', 'Truck'), ('Malibu', 'Sedan')]),
+          ]
+          rows = []
+          model_id = 0
+          for i, (make, models) in enumerate(catalog, 1):
+              rows.append({'model': 'dealers.carmake', 'pk': i, 'fields': {'name': make, 'description': 'Demonstration catalog'}})
+              for name, body in models:
+                  model_id += 1
+                  rows.append({'model': 'dealers.carmodel', 'pk': model_id, 'fields': {'car_make': i, 'name': name, 'type': body, 'year': 2024}})
+          Path('server/dealers/fixtures/car_catalog_demo.json').write_text(json.dumps(rows, indent=2) + '\n')
+          PY
+      - name: Run Django and test real cURL requests
+        run: |
+          set -euo pipefail
+          python -m pip install -r server/requirements.txt
+          python server/manage.py makemigrations dealers
+          python server/manage.py migrate --noinput
+          python server/manage.py loaddata dealership_demo car_catalog_demo
+          python server/manage.py check
+          python -u server/manage.py runserver 127.0.0.1:8000 --noreload >/tmp/cars.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          curl -fsS --max-time 10 --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health/
+          {
+            echo '# Retrieve all car makes and models from the demonstration database.'
+            echo 'curl -sS --fail-with-body http://127.0.0.1:8000/djangoapp/get_carmakes'
+            curl -sS --fail-with-body http://127.0.0.1:8000/djangoapp/get_carmakes
+            printf '\n'
+            echo 'curl -sS --fail-with-body -w "\nHTTP status: %{http_code}\n" http://127.0.0.1:8000/djangoapp/get_cars'
+            curl -sS --fail-with-body -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/get_cars
+          } | tee getallcarmakes
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          lines = Path('getallcarmakes').read_text().splitlines()
+          makes = json.loads(lines[2])['makes']
+          cars = json.loads(lines[4])['cars']
+          assert len(makes) == 4 and len(cars) == 8
+          assert {m['name'] for m in makes} == {c['CarMake'] for c in cars}
+          assert lines[5] == 'HTTP status: 200'
+          print('Verified all 4 makes and 8 car models.')
+          PY
+      - name: Publish verified catalog and cURL transcript
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/dealers/models.py server/dealers/admin.py server/dealers/views.py server/dealers/migrations server/dealers/fixtures/car_catalog_demo.json server/dealership/urls.py getallcarmakes
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add car make and model catalog with verified cURL responses'
+            git push
+          fi
