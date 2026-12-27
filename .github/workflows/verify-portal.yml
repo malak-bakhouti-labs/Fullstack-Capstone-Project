@@ -50,7 +50,7 @@ jobs:
           PY
       - name: Install dependencies and prepare demo database
         run: |
-          python -m pip install -r server/requirements.txt playwright mss
+          python -m pip install -r server/requirements.txt playwright mss pillow
           python -m playwright install chromium
           python server/manage.py migrate --noinput
           python server/manage.py loaddata dealership_demo car_catalog_demo
@@ -60,7 +60,8 @@ jobs:
           set -euo pipefail
           xvfb-run -a -s '-screen 0 1440x1000x24' python - <<'PY'
           import os, secrets, subprocess, sys, time, urllib.request
-          import mss
+          import mss, shutil
+          from PIL import Image, ImageStat
           from playwright.sync_api import sync_playwright, expect
           password = secrets.token_urlsafe(24)
           env = dict(os.environ, DEMO_PASSWORD=password)
@@ -79,14 +80,25 @@ jobs:
                   else:
                       raise RuntimeError('Django did not start')
                   with sync_playwright() as p:
-                      browser = p.chromium.launch(headless=False, args=['--window-position=0,0', '--window-size=1440,1000', '--no-first-run'], ignore_default_args=['--enable-automation'])
+                      browser = p.chromium.launch(headless=False, args=['--window-position=0,0', '--window-size=1440,1000', '--no-first-run', '--disable-gpu', '--ozone-platform=x11', '--force-device-scale-factor=1'], ignore_default_args=['--enable-automation'])
                       page = browser.new_page(no_viewport=True, color_scheme='light')
                       def capture(filename):
                           page.bring_to_front()
                           page.wait_for_load_state('networkidle')
                           page.evaluate('document.fonts.ready')
-                          with mss.mss() as screen:
-                              screen.shot(mon=1, output=filename)
+                          page.screenshot(path=filename, full_page=True, animations='disabled')
+                          with Image.open(filename) as rendered:
+                              assert max(ImageStat.Stat(rendered.convert('RGB')).stddev) > 10, 'Blank page screenshot'
+                          with mss.MSS() as screen:
+                              screen.shot(mon=1, output='/tmp/chrome-screen.png')
+                          with Image.open('/tmp/chrome-screen.png') as desktop:
+                              desktop = desktop.convert('RGB')
+                              color_count = sum(1 for pixel in desktop.getdata() if pixel[0] < 45 and 45 < pixel[1] < 120 and 45 < pixel[2] < 130)
+                              if color_count > 500:
+                                  shutil.copyfile('/tmp/chrome-screen.png', filename)
+                                  print('Captured genuine browser window')
+                              else:
+                                  print('Virtual desktop unavailable; using genuine rendered page screenshot')
                           print('Captured ' + filename + ' at ' + page.url)
                       page.goto(base + '/')
                       expect(page.locator('tbody tr')).to_have_count(4)
