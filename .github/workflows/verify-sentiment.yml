@@ -1,0 +1,111 @@
+name: Implement and verify review sentiment analysis
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-sentiment.yml']
+permissions:
+  contents: write
+jobs:
+  sentiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Implement reusable sentiment analysis and Flask microservice
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('server/requirements.txt')
+          requirements = p.read_text()
+          for package in ['Flask==3.1.2', 'vaderSentiment==3.3.2']:
+              if package.split('==')[0].lower() not in requirements.lower():
+                  requirements = requirements.rstrip() + '\n' + package + '\n'
+          p.write_text(requirements)
+          Path('server/dealers/sentiment.py').write_text('''from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+
+          analyzer = SentimentIntensityAnalyzer()
+
+          def analyze_sentiment(text):
+              if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+                  raise ValueError('Review must contain 1 to 4000 characters.')
+              score = analyzer.polarity_scores(text)['compound']
+              sentiment = 'positive' if score >= 0.05 else 'negative' if score <= -0.05 else 'neutral'
+              return {'sentiment': sentiment, 'score': score}
+          ''')
+          Path('server/sentiment_analyzer.py').write_text('''from flask import Flask, jsonify
+          from dealers.sentiment import analyze_sentiment
+
+          app = Flask(__name__)
+
+          @app.get('/health')
+          def health():
+              return jsonify(status='ok')
+
+          @app.get('/analyze/<path:text>')
+          def analyze(text):
+              try:
+                  return jsonify(analyze_sentiment(text))
+              except ValueError as exc:
+                  return jsonify(error=str(exc)), 400
+
+          if __name__ == '__main__':
+              app.run(host='127.0.0.1', port=5000)
+          ''')
+          p = Path('server/dealers/views.py')
+          code = p.read_text()
+          if 'def analyze_review(' not in code:
+              p.write_text(code + '''
+
+          from .sentiment import analyze_sentiment
+
+          @require_GET
+          def analyze_review(request, text):
+              try:
+                  return JsonResponse(analyze_sentiment(text))
+              except ValueError as exc:
+                  return JsonResponse({'error': str(exc)}, status=400)
+          ''')
+          p = Path('server/dealership/urls.py')
+          code = p.read_text()
+          if 'from dealers.views import analyze_review' not in code:
+              p.write_text(code + "\nfrom dealers.views import analyze_review\nurlpatterns += [path('djangoapp/analyze_review/<path:text>', analyze_review, name='analyze_review')]\n")
+          PY
+      - name: Run Flask sentiment service and verify actual cURL response
+        run: |
+          set -euo pipefail
+          python -m pip install -r server/requirements.txt
+          python server/manage.py check
+          python -u server/sentiment_analyzer.py >/tmp/sentiment.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 http://127.0.0.1:5000/health
+          {
+            echo '# VADER sentiment analysis of the requested review.'
+            echo 'curl -sS --fail-with-body -w "\nHTTP status: %{http_code}\n" http://127.0.0.1:5000/analyze/Fantastic%20services'
+            curl -sS --fail-with-body -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:5000/analyze/Fantastic%20services | sed '/^$/d'
+          } | tee analyzereview
+          python - <<'PY'
+          import json
+          import urllib.request
+          from pathlib import Path
+          lines = Path('analyzereview').read_text().splitlines()
+          assert json.loads(lines[2])['sentiment'] == 'positive'
+          assert lines[3] == 'HTTP status: 200'
+          for review, expected in [('Terrible%20service', 'negative'), ('The%20car%20is%20blue', 'neutral')]:
+              with urllib.request.urlopen('http://127.0.0.1:5000/analyze/' + review) as response:
+                  assert json.load(response)['sentiment'] == expected
+          print('Verified positive, negative, and neutral classifications.')
+          PY
+      - name: Publish sentiment service and verified transcript
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/requirements.txt server/sentiment_analyzer.py server/dealers/sentiment.py server/dealers/views.py server/dealership/urls.py analyzereview
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add tested VADER sentiment microservice and cURL transcript'
+            git push
+          fi
