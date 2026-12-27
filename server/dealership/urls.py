@@ -47,3 +47,6 @@ urlpatterns += [
     path('djangoapp/get_carmakes', get_carmakes, name='get_carmakes'),
     path('djangoapp/get_cars', get_cars, name='get_cars'),
 ]
+
+from dealers.views import analyze_review
+urlpatterns += [path('djangoapp/analyze_review/<path:text>', analyze_review, name='analyze_review')]

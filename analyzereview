@@ -1,0 +1,4 @@
+# VADER sentiment analysis of the requested review.
+curl -sS --fail-with-body -w "\nHTTP status: %{http_code}\n" http://127.0.0.1:5000/analyze/Fantastic%20services
+{"score":0.5574,"sentiment":"positive"}
+HTTP status: 200

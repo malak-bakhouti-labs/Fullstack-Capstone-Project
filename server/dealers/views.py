@@ -67,3 +67,13 @@ def get_carmakes(request):
 def get_cars(request):
     cars = CarModel.objects.select_related('car_make').order_by('id')
     return JsonResponse({'status': 200, 'cars': [{'id': c.id, 'CarMake': c.car_make.name, 'CarModel': c.name, 'type': c.type, 'year': c.year} for c in cars]})
+
+
+from .sentiment import analyze_sentiment
+
+@require_GET
+def analyze_review(request, text):
+    try:
+        return JsonResponse(analyze_sentiment(text))
+    except ValueError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
