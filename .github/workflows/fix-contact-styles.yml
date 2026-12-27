@@ -1,0 +1,57 @@
+name: Restore Contact page styles
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/fix-contact-styles.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix-contact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vendor Bootstrap CSS
+        run: |
+          tmp=$(mktemp -d)
+          npm pack bootstrap@5.3.3 --ignore-scripts --silent --pack-destination "$tmp"
+          tar -xzf "$tmp/bootstrap-5.3.3.tgz" -C "$tmp" package/dist/css/bootstrap.min.css package/LICENSE
+          cp "$tmp/package/dist/css/bootstrap.min.css" server/frontend/static/bootstrap.min.css
+          cp "$tmp/package/LICENSE" server/frontend/static/bootstrap.LICENSE
+      - name: Correct Contact stylesheet links and validate assets
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          root = Path('server/frontend/static')
+          page = root / 'Contact.html'
+          source = page.read_text(encoding='utf-8')
+          (root / 'style.css').write_text('/* Shared Cars Dealership styles */\n@import url("./styles.css");\n', encoding='utf-8')
+          old = '<link rel="stylesheet" href="styles.css">'
+          new = '<link rel="stylesheet" href="/static/bootstrap.min.css">\n<link rel="stylesheet" href="/static/style.css">'
+          if old in source:
+              source = source.replace(old, new, 1)
+          source = source.replace('href="contact.css"', 'href="/static/contact.css"')
+          page.write_text(source, encoding='utf-8')
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.css = []
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'link' and attrs.get('rel') == 'stylesheet': self.css.append(attrs.get('href'))
+          links = Links(); links.feed(source)
+          for href in ['/static/bootstrap.min.css', '/static/style.css', '/static/contact.css']:
+              assert href in links.css, href
+              assert (root / Path(href).name).stat().st_size > 0, href
+          assert (root / 'styles.css').stat().st_size > 0
+          assert 'Bootstrap v5.3.3' in (root / 'bootstrap.min.css').read_text()
+          print('Contact stylesheet links and local CSS assets verified.')
+          PY
+      - name: Commit the Contact styles
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/frontend/static/Contact.html server/frontend/static/style.css server/frontend/static/bootstrap.min.css server/frontend/static/bootstrap.LICENSE
+          git diff --cached --quiet && exit 0
+          git commit -m 'Link required local stylesheets on Contact page'
+          git push
