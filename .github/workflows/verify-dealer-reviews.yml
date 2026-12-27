@@ -1,0 +1,174 @@
+name: Implement and verify dealership reviews
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-dealer-reviews.yml']
+permissions:
+  contents: write
+jobs:
+  verify-dealer-reviews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Create dealership and review data models
+        run: |
+          set -euo pipefail
+          mkdir -p server/dealers/migrations server/dealers/fixtures
+          touch server/dealers/__init__.py server/dealers/migrations/__init__.py
+          cat > server/dealers/apps.py <<'PY'
+          from django.apps import AppConfig
+
+          class DealersConfig(AppConfig):
+              default_auto_field = 'django.db.models.BigAutoField'
+              name = 'dealers'
+          PY
+          cat > server/dealers/models.py <<'PY'
+          from django.db import models
+          from django.conf import settings
+
+          class Dealer(models.Model):
+              full_name = models.CharField(max_length=200)
+              short_name = models.CharField(max_length=100)
+              city = models.CharField(max_length=100)
+              state = models.CharField(max_length=100, db_index=True)
+              st = models.CharField(max_length=2)
+              address = models.CharField(max_length=200)
+              zip_code = models.CharField(max_length=10)
+              def __str__(self):
+                  return self.full_name
+
+          class DealerReview(models.Model):
+              dealer = models.ForeignKey(Dealer, related_name='reviews', on_delete=models.CASCADE)
+              user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+              name = models.CharField(max_length=150)
+              review = models.TextField()
+              purchase = models.BooleanField(default=False)
+              purchase_date = models.DateField(null=True, blank=True)
+              car_make = models.CharField(max_length=100, blank=True)
+              car_model = models.CharField(max_length=100, blank=True)
+              car_year = models.PositiveSmallIntegerField(null=True, blank=True)
+              sentiment = models.CharField(max_length=20, default='neutral')
+              def __str__(self):
+                  return f'{self.name} - {self.dealer.short_name}'
+          PY
+          cat > server/dealers/admin.py <<'PY'
+          from django.contrib import admin
+          from .models import Dealer, DealerReview
+
+          @admin.register(Dealer)
+          class DealerAdmin(admin.ModelAdmin):
+              list_display = ('full_name', 'city', 'state')
+              list_filter = ('state',)
+              search_fields = ('full_name', 'city')
+
+          @admin.register(DealerReview)
+          class DealerReviewAdmin(admin.ModelAdmin):
+              list_display = ('dealer', 'name', 'purchase', 'sentiment')
+              list_filter = ('purchase', 'sentiment')
+              search_fields = ('name', 'review')
+          PY
+          cat > server/dealers/views.py <<'PY'
+          from django.http import JsonResponse
+          from django.views.decorators.http import require_GET
+          from .models import Dealer, DealerReview
+
+          def serialize_review(item):
+              return {
+                  'id': item.id,
+                  'dealership': item.dealer_id,
+                  'name': item.name,
+                  'review': item.review,
+                  'purchase': item.purchase,
+                  'purchase_date': item.purchase_date.isoformat() if item.purchase_date else None,
+                  'car_make': item.car_make,
+                  'car_model': item.car_model,
+                  'car_year': item.car_year,
+                  'sentiment': item.sentiment,
+              }
+
+          @require_GET
+          def get_dealer_reviews(request, dealer_id):
+              if not Dealer.objects.filter(pk=dealer_id).exists():
+                  return JsonResponse({'status': 404, 'message': 'Dealership not found', 'reviews': []}, status=404)
+              reviews = DealerReview.objects.filter(dealer_id=dealer_id).order_by('id')
+              return JsonResponse({'status': 200, 'reviews': [serialize_review(item) for item in reviews]})
+          PY
+          cat > server/dealers/fixtures/dealership_demo.json <<'JSON'
+          [
+            {"model":"dealers.dealer","pk":1,"fields":{"full_name":"Demo Kansas City Motors","short_name":"KC Motors","city":"Kansas City","state":"Kansas","st":"KS","address":"100 Example Motor Drive","zip_code":"66101"}},
+            {"model":"dealers.dealer","pk":2,"fields":{"full_name":"Demo Topeka Auto Center","short_name":"Topeka Auto","city":"Topeka","state":"Kansas","st":"KS","address":"200 Example Auto Avenue","zip_code":"66603"}},
+            {"model":"dealers.dealer","pk":3,"fields":{"full_name":"Demo St. Louis Car Center","short_name":"St. Louis Cars","city":"St. Louis","state":"Missouri","st":"MO","address":"300 Example Car Lane","zip_code":"63101"}},
+            {"model":"dealers.dealer","pk":4,"fields":{"full_name":"Demo Austin Vehicle Sales","short_name":"Austin Vehicles","city":"Austin","state":"Texas","st":"TX","address":"400 Example Vehicle Way","zip_code":"78701"}},
+            {"model":"dealers.dealerreview","pk":1,"fields":{"dealer":1,"user":null,"name":"Alex Demo","review":"Demo review: Helpful staff and quick service.","purchase":true,"purchase_date":"2025-06-10","car_make":"Toyota","car_model":"Camry","car_year":2024,"sentiment":"positive"}},
+            {"model":"dealers.dealerreview","pk":2,"fields":{"dealer":1,"user":null,"name":"Jordan Demo","review":"Demo review: The appointment started late.","purchase":false,"purchase_date":null,"car_make":"","car_model":"","car_year":null,"sentiment":"negative"}},
+            {"model":"dealers.dealerreview","pk":3,"fields":{"dealer":2,"user":null,"name":"Taylor Demo","review":"Demo review: Clear explanations and a friendly team.","purchase":true,"purchase_date":"2025-05-12","car_make":"Honda","car_model":"Civic","car_year":2024,"sentiment":"positive"}}
+          ]
+          JSON
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('server/dealership/settings.py')
+          code = p.read_text()
+          if 'dealers.apps.DealersConfig' not in code:
+              p.write_text(code + "\nINSTALLED_APPS += ['dealers.apps.DealersConfig']\n")
+          p = Path('server/dealership/urls.py')
+          code = p.read_text()
+          if 'from dealers.views import get_dealer_reviews' not in code:
+              p.write_text(code + "\nfrom dealers.views import get_dealer_reviews\n\nurlpatterns += [\n    path('djangoapp/reviews/<int:dealer_id>', get_dealer_reviews, name='get_dealer_reviews'),\n]\n")
+          PY
+          cat > server/dealers/README.md <<'MD'
+          # Dealership review data
+
+          This application stores dealerships and reviews in the Django SQLite database. The records in the fixture are fictional educational examples, not customer feedback or real dealership information.
+
+          Run the following commands from the repository root after installing server/requirements.txt:
+
+              python server/manage.py migrate
+              python server/manage.py loaddata dealership_demo
+              python server/manage.py runserver
+
+          Retrieve dealership 1 reviews using:
+
+              curl http://127.0.0.1:8000/djangoapp/reviews/1
+          MD
+      - name: Migrate data and test actual cURL endpoint
+        run: |
+          set -euo pipefail
+          python -m pip install -r server/requirements.txt
+          python server/manage.py makemigrations dealers
+          python server/manage.py check
+          python server/manage.py migrate --noinput
+          python server/manage.py loaddata dealership_demo
+          python -u server/manage.py runserver 127.0.0.1:8000 --noreload > /tmp/dealer-reviews.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          curl -fsS --max-time 10 --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health/
+          {
+            printf '%s\n' '# Retrieve reviews for dealership ID 1 (fictional demo fixture).'
+            printf '%s\n' 'curl -sS --fail-with-body --max-time 10 -w "\nHTTP status: %{http_code}\n" http://127.0.0.1:8000/djangoapp/reviews/1'
+            curl -sS --fail-with-body --max-time 10 -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/reviews/1
+          } | tee getdealerreviews
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path('getdealerreviews').read_text().splitlines()[2])
+          assert data['status'] == 200 and len(data['reviews']) == 2
+          assert all(r['dealership'] == 1 for r in data['reviews'])
+          print('Two reviews retrieved for dealership ID 1')
+          PY
+          curl -fsS --max-time 10 http://127.0.0.1:8000/djangoapp/reviews/4 | python -c 'import json,sys; d=json.load(sys.stdin); assert d["reviews"]==[]; print("Empty review list verified")'
+          code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/djangoapp/reviews/999)
+          test "$code" = 404
+      - name: Publish dealership app and verified review transcript
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/dealers server/dealership/settings.py server/dealership/urls.py getdealerreviews
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add dealership review database API and verified cURL transcript'
+            git push
+          fi
