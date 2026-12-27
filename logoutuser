@@ -1,0 +1,5 @@
+# Logout after successful login with the authenticated session cookie jar.
+csrf_token=$(curl -fsS -b cookies.txt -c cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; d=json.load(sys.stdin); assert d["authenticated"] and d["userName"]=="capstone_demo"; print(d["csrfToken"])')
+curl -sS --fail-with-body -b cookies.txt -c cookies.txt -X POST -H "X-CSRFToken: $csrf_token" -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/logout
+{"userName": "", "status": "Logged out"}
+HTTP status: 200
