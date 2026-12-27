@@ -12,3 +12,7 @@ class DealerReviewAdmin(admin.ModelAdmin):
     list_display = ('dealer', 'name', 'purchase', 'sentiment')
     list_filter = ('purchase', 'sentiment')
     search_fields = ('name', 'review')
+
+from .models import CarMake, CarModel
+admin.site.register(CarMake)
+admin.site.register(CarModel)

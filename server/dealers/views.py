@@ -54,3 +54,16 @@ def get_dealer_by_id(request, dealer_id):
 def get_dealers_by_state(request, state):
     dealers = Dealer.objects.filter(Q(state__iexact=state) | Q(st__iexact=state)).order_by('id')
     return JsonResponse({'status': 200, 'dealers': [serialize_dealer(d) for d in dealers]})
+
+
+from .models import CarMake, CarModel
+
+@require_GET
+def get_carmakes(request):
+    makes = CarMake.objects.order_by('id')
+    return JsonResponse({'status': 200, 'makes': [{'id': m.id, 'name': m.name} for m in makes]})
+
+@require_GET
+def get_cars(request):
+    cars = CarModel.objects.select_related('car_make').order_by('id')
+    return JsonResponse({'status': 200, 'cars': [{'id': c.id, 'CarMake': c.car_make.name, 'CarModel': c.name, 'type': c.type, 'year': c.year} for c in cars]})

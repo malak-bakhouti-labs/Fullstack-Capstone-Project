@@ -25,3 +25,20 @@ class DealerReview(models.Model):
     sentiment = models.CharField(max_length=20, default='neutral')
     def __str__(self):
         return f'{self.name} - {self.dealer.short_name}'
+
+
+class CarMake(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+    def __str__(self):
+        return self.name
+
+class CarModel(models.Model):
+    car_make = models.ForeignKey(CarMake, related_name='car_models', on_delete=models.CASCADE)
+    name = models.CharField(max_length=100)
+    type = models.CharField(max_length=50)
+    year = models.PositiveSmallIntegerField()
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['car_make', 'name', 'year'], name='unique_car_model_year')]
+    def __str__(self):
+        return f'{self.car_make.name} {self.name} ({self.year})'

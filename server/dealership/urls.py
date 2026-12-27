@@ -41,3 +41,9 @@ urlpatterns += [
     path('djangoapp/dealer/<int:dealer_id>', get_dealer_by_id, name='get_dealer_by_id'),
     path('djangoapp/get_dealers/<str:state>', get_dealers_by_state, name='get_dealers_by_state'),
 ]
+
+from dealers.views import get_carmakes, get_cars
+urlpatterns += [
+    path('djangoapp/get_carmakes', get_carmakes, name='get_carmakes'),
+    path('djangoapp/get_cars', get_cars, name='get_cars'),
+]

@@ -1,0 +1,114 @@
+[
+  {
+    "model": "dealers.carmake",
+    "pk": 1,
+    "fields": {
+      "name": "Ford",
+      "description": "Demonstration catalog"
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 1,
+    "fields": {
+      "car_make": 1,
+      "name": "F-150",
+      "type": "Truck",
+      "year": 2024
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 2,
+    "fields": {
+      "car_make": 1,
+      "name": "Mustang",
+      "type": "Coupe",
+      "year": 2024
+    }
+  },
+  {
+    "model": "dealers.carmake",
+    "pk": 2,
+    "fields": {
+      "name": "Toyota",
+      "description": "Demonstration catalog"
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 3,
+    "fields": {
+      "car_make": 2,
+      "name": "Corolla",
+      "type": "Sedan",
+      "year": 2024
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 4,
+    "fields": {
+      "car_make": 2,
+      "name": "RAV4",
+      "type": "SUV",
+      "year": 2024
+    }
+  },
+  {
+    "model": "dealers.carmake",
+    "pk": 3,
+    "fields": {
+      "name": "Honda",
+      "description": "Demonstration catalog"
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 5,
+    "fields": {
+      "car_make": 3,
+      "name": "Civic",
+      "type": "Sedan",
+      "year": 2024
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 6,
+    "fields": {
+      "car_make": 3,
+      "name": "CR-V",
+      "type": "SUV",
+      "year": 2024
+    }
+  },
+  {
+    "model": "dealers.carmake",
+    "pk": 4,
+    "fields": {
+      "name": "Chevrolet",
+      "description": "Demonstration catalog"
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 7,
+    "fields": {
+      "car_make": 4,
+      "name": "Silverado",
+      "type": "Truck",
+      "year": 2024
+    }
+  },
+  {
+    "model": "dealers.carmodel",
+    "pk": 8,
+    "fields": {
+      "car_make": 4,
+      "name": "Malibu",
+      "type": "Sedan",
+      "year": 2024
+    }
+  }
+]

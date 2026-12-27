@@ -1,0 +1,6 @@
+# Retrieve all car makes and models from the demonstration database.
+curl -sS --fail-with-body http://127.0.0.1:8000/djangoapp/get_carmakes
+{"status": 200, "makes": [{"id": 1, "name": "Ford"}, {"id": 2, "name": "Toyota"}, {"id": 3, "name": "Honda"}, {"id": 4, "name": "Chevrolet"}]}
+curl -sS --fail-with-body -w "\nHTTP status: %{http_code}\n" http://127.0.0.1:8000/djangoapp/get_cars
+{"status": 200, "cars": [{"id": 1, "CarMake": "Ford", "CarModel": "F-150", "type": "Truck", "year": 2024}, {"id": 2, "CarMake": "Ford", "CarModel": "Mustang", "type": "Coupe", "year": 2024}, {"id": 3, "CarMake": "Toyota", "CarModel": "Corolla", "type": "Sedan", "year": 2024}, {"id": 4, "CarMake": "Toyota", "CarModel": "RAV4", "type": "SUV", "year": 2024}, {"id": 5, "CarMake": "Honda", "CarModel": "Civic", "type": "Sedan", "year": 2024}, {"id": 6, "CarMake": "Honda", "CarModel": "CR-V", "type": "SUV", "year": 2024}, {"id": 7, "CarMake": "Chevrolet", "CarModel": "Silverado", "type": "Truck", "year": 2024}, {"id": 8, "CarMake": "Chevrolet", "CarModel": "Malibu", "type": "Sedan", "year": 2024}]}
+HTTP status: 200
