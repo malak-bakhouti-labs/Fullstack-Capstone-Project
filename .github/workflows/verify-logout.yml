@@ -1,0 +1,57 @@
+name: Verify Django logout
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-logout.yml']
+permissions:
+  contents: write
+jobs:
+  verify-logout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Django and migrate test database
+        run: |
+          set -euo pipefail
+          python -m pip install -r server/requirements.txt
+          python server/manage.py check
+          python server/manage.py migrate --noinput
+      - name: Authenticate and test logout using cURL
+        run: |
+          set -euo pipefail
+          DEMO_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          export DEMO_PASSWORD
+          python server/manage.py shell -c 'import os; from django.contrib.auth import get_user_model; U=get_user_model(); u, _=U.objects.get_or_create(username="capstone_demo"); u.set_password(os.environ["DEMO_PASSWORD"]); u.save()'
+          python -u server/manage.py runserver 127.0.0.1:8000 --noreload > /tmp/logout-server.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; rm -f cookies.txt' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health/
+          csrf_token=$(curl -fsS -c cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; print(json.load(sys.stdin)["csrfToken"])')
+          payload=$(python -c 'import json,os; print(json.dumps({"username":"capstone_demo","password":os.environ["DEMO_PASSWORD"]}))')
+          curl -fsS -b cookies.txt -c cookies.txt -X POST -H 'Content-Type: application/json' -H "X-CSRFToken: $csrf_token" --data "$payload" http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="Authenticated" and d["userName"]=="capstone_demo"; print("Login successful")'
+          unset DEMO_PASSWORD payload
+          csrf_token=$(curl -fsS -b cookies.txt -c cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; d=json.load(sys.stdin); assert d["authenticated"] and d["userName"]=="capstone_demo"; print(d["csrfToken"])')
+          {
+            cat <<'COMMANDS'
+          # Logout after successful login with the authenticated session cookie jar.
+          csrf_token=$(curl -fsS -b cookies.txt -c cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; d=json.load(sys.stdin); assert d["authenticated"] and d["userName"]=="capstone_demo"; print(d["csrfToken"])')
+          curl -sS --fail-with-body -b cookies.txt -c cookies.txt -X POST -H "X-CSRFToken: $csrf_token" -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/logout
+          COMMANDS
+            curl -sS --fail-with-body -b cookies.txt -c cookies.txt -X POST -H "X-CSRFToken: $csrf_token" -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/logout
+          } | tee logoutuser
+          grep -F 'HTTP status: 200' logoutuser
+          grep -F '"status": "Logged out"' logoutuser
+          curl -fsS -b cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; d=json.load(sys.stdin); assert not d["authenticated"] and not d["userName"]; print("Session invalidated successfully")'
+      - name: Publish verified logout transcript
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add logoutuser
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record verified Django session logout cURL test'
+            git push
+          fi
