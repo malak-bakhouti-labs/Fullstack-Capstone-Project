@@ -1,0 +1,113 @@
+name: Add and verify About Us page
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-about.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  about-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r server/requirements.txt
+      - name: Build About Us page and shared CSS
+        shell: bash
+        run: |
+          mkdir -p server/frontend/static/images
+          cat > server/frontend/static/styles.css <<'CSS'
+          :root{--navy:#10243a;--ink:#172b3e;--muted:#5b6d7c;--accent:#f2a93b;--surface:#f2f5f8;--white:#fff}
+          *{box-sizing:border-box} body{margin:0;background:var(--surface);color:var(--ink);font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif} a{color:inherit} .shell{width:min(1120px,92%);margin-inline:auto}
+          .site-header{background:var(--navy);color:var(--white)} .navigation{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:1rem 0;flex-wrap:wrap} .brand{font-size:1.3rem;font-weight:800;text-decoration:none;letter-spacing:-.03em}.brand span{color:var(--accent)}.navigation ul{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;margin:0;padding:0}.navigation li a{display:block;padding:.5rem .85rem;border-radius:6px;text-decoration:none;color:#e0e8ef}.navigation a[aria-current=page],.navigation li a:hover{background:#fff;color:var(--navy)}
+          .hero{background:var(--navy);color:#fff;padding:4.25rem 0 3.5rem;border-bottom:5px solid var(--accent)}.hero h1{font-size:clamp(2.4rem,6vw,4rem);line-height:1.08;margin:0 0 1rem;letter-spacing:-.045em}.hero p{max-width:720px;color:#d7e2ec;font-size:1.1rem;margin:0}.section{padding:3rem 0}.section h2{font-size:2rem;letter-spacing:-.025em;margin:0 0 .3rem}.intro{color:var(--muted);margin:0 0 1.5rem}.team-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.3rem}.team-card{overflow:hidden;background:white;border:1px solid #dce3ea;border-radius:14px;box-shadow:0 8px 26px #10243a0b}.team-card img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:center 35%;display:block;background:#dce3ea}.card-body{padding:1.35rem}.card-body h3{font-size:1.25rem;margin:0}.role{font-weight:700;color:#986006;margin:.15rem 0 .65rem}.card-body p:not(.role){color:var(--muted);margin:.5rem 0 1rem}.email{font-weight:600;color:#20496d;overflow-wrap:anywhere}.footer{background:var(--navy);color:#d7e2ec;padding:1.5rem 0;font-size:.88rem}.footer p{margin:.3rem 0}.footer a{color:#fff}.note{font-size:.9rem;color:var(--muted);margin-top:1.2rem}
+          @media(max-width:800px){.team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}} @media(max-width:540px){.team-grid{grid-template-columns:1fr}.hero{padding:2.6rem 0}.navigation{gap:.7rem}.navigation ul{gap:.15rem}.navigation li a{padding:.4rem .6rem}}
+          CSS
+          cat > server/frontend/static/About.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>About Us | Cars Dealership</title>
+            <link rel="stylesheet" href="styles.css">
+          </head>
+          <body>
+            <header class="site-header">
+              <nav class="navigation shell" aria-label="Main navigation">
+                <a class="brand" href="/">Cars<span>Dealership</span></a>
+                <ul>
+                  <li><a href="/">Home</a></li>
+                  <li><a href="About.html" aria-current="page">About Us</a></li>
+                  <li><a href="Contact.html">Contact Us</a></li>
+                </ul>
+              </nav>
+            </header>
+            <main>
+              <section class="hero">
+                <div class="shell">
+                  <h1>About Us</h1>
+                  <p>Cars Dealership connects drivers with dealerships across the United States, making it easier to discover branches, compare vehicles and read customer reviews. We believe car buying should be transparent, convenient and supported by a helpful team.</p>
+                </div>
+              </section>
+              <section class="section shell" aria-labelledby="team-title">
+                <h2 id="team-title">Meet our team</h2>
+                <p class="intro">Dedicated to making every dealership experience better.</p>
+                <div class="team-grid">
+                  <article class="team-card">
+                    <img src="images/emily.jpg" alt="Illustrative portrait of a smiling professional woman" width="640" height="480">
+                    <div class="card-body"><h3>Emily Carter</h3><p class="role">General Manager</p><p>Oversees dealership operations, leads the team and promotes a consistent customer experience across branches.</p><a class="email" href="mailto:emily.carter@example.com">emily.carter@example.com</a></div>
+                  </article>
+                  <article class="team-card">
+                    <img src="images/daniel.jpg" alt="Illustrative portrait of a professional man in a suit" width="640" height="480">
+                    <div class="card-body"><h3>Daniel Brooks</h3><p class="role">Sales Director</p><p>Guides customers through vehicle selection and coordinates sales teams to help drivers make informed decisions.</p><a class="email" href="mailto:daniel.brooks@example.com">daniel.brooks@example.com</a></div>
+                  </article>
+                  <article class="team-card">
+                    <img src="images/sophia.jpg" alt="Illustrative portrait of a professional woman in a blazer" width="640" height="480">
+                    <div class="card-body"><h3>Sophia Lee</h3><p class="role">Customer Relations Manager</p><p>Manages feedback, answers questions and helps resolve customer concerns before and after a dealership visit.</p><a class="email" href="mailto:sophia.lee@example.com">sophia.lee@example.com</a></div>
+                  </article>
+                </div>
+                <p class="note">Educational demonstration: team names, roles and email addresses are fictional; portraits are illustrative stock photographs.</p>
+              </section>
+            </main>
+            <footer class="footer"><div class="shell"><p>Cars Dealership · Full-stack Capstone Project</p><p>Photo credits: <a href="https://unsplash.com/photos/cdZcNIca4w0">Brooke Balentine</a>, <a href="https://unsplash.com/photos/wmFFRa51OoA">Raymond Owusu-Afriyie</a>, and <a href="https://unsplash.com/photos/RIt88XBR3G0">Annika Palmari</a> (Unsplash).</p></div></footer>
+          </body>
+          </html>
+          HTML
+      - name: Fetch credited illustrative portraits
+        shell: bash
+        run: |
+          curl -fL --retry 2 'https://images.unsplash.com/photo-1745434159123-5b99b94206ca?auto=format&fit=crop&w=640&h=480&q=85' -o server/frontend/static/images/emily.jpg
+          curl -fL --retry 2 'https://images.unsplash.com/photo-1666866834805-8cc91d4774ac?auto=format&fit=crop&w=640&h=480&q=85' -o server/frontend/static/images/daniel.jpg
+          curl -fL --retry 2 'https://images.unsplash.com/photo-1581065178047-8ee15951ede6?auto=format&fit=crop&w=640&h=480&q=85' -o server/frontend/static/images/sophia.jpg
+          file server/frontend/static/images/*.jpg
+      - name: Configure Django static directory
+        run: |
+          if ! grep -q STATICFILES_DIRS server/dealership/settings.py; then
+            printf '\nSTATICFILES_DIRS = [BASE_DIR / "frontend" / "static"]\n' >> server/dealership/settings.py
+          fi
+          python server/manage.py check
+      - name: Verify page, CSS and images over HTTP
+        shell: bash
+        run: |
+          python -u server/manage.py runserver 127.0.0.1:8000 --noreload > /tmp/about-server.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/static/About.html | grep 'About Us'
+          for asset in styles.css images/emily.jpg images/daniel.jpg images/sophia.jpg; do
+            curl -fsS -o /dev/null -w '%{http_code} %{url_effective}\n' "http://127.0.0.1:8000/static/$asset"
+          done
+      - name: Publish verified About Us assets
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/frontend/static server/dealership/settings.py
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add responsive About Us page and verified static assets'
+            git push origin HEAD:main
+          fi
