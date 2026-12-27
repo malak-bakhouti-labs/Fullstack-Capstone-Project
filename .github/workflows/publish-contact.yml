@@ -1,0 +1,100 @@
+name: Add and verify Contact Us page
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-contact.yml']
+permissions:
+  contents: write
+jobs:
+  publish-contact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Create Contact Us page and assets
+        run: |
+          set -euo pipefail
+          cd server/frontend/static
+          mkdir -p images
+          curl -fL --retry 2 'https://images.unsplash.com/photo-1744921761306-b1ea64e5babf?auto=format&fit=crop&w=1000&h=650&q=85' -o images/contact-showroom.jpg
+          curl -fL --retry 2 'https://images.unsplash.com/photo-1771284848890-ae12d143a8a7?auto=format&fit=crop&w=1000&h=600&q=85' -o images/contact-vehicles.jpg
+          file images/contact-showroom.jpg images/contact-vehicles.jpg
+          cat > Contact.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Contact Us | Cars Dealership</title>
+            <link rel="stylesheet" href="styles.css">
+            <link rel="stylesheet" href="contact.css">
+          </head>
+          <body>
+            <header class="site-header"><nav class="navigation shell" aria-label="Main navigation">
+              <a class="brand" href="/">Cars<span>Dealership</span></a>
+              <ul><li><a href="/">Home</a></li><li><a href="About.html">About Us</a></li><li><a class="active" aria-current="page" href="Contact.html">Contact Us</a></li></ul>
+            </nav></header>
+            <main>
+              <section class="hero"><div class="shell"><h1>Contact Us</h1><p>Connect with our dealership team for vehicle sales, service and customer support.</p></div></section>
+              <section class="shell section contact-layout" aria-label="Contact information">
+                <div class="contact-image"><img src="images/contact-showroom.jpg" alt="Bright automotive showroom with cars displayed indoors" width="1000" height="650"><div class="image-caption">Discover our dealership experience</div></div>
+                <div class="contact-card"><h2>Get in touch</h2><p>Our team is here to answer your questions and help you choose your next vehicle.</p>
+                  <h3>Address</h3><address>Cars Dealership<br>100 Example Motor Drive<br>Kansas City, KS 66101, United States</address>
+                  <h3>General inquiries</h3><p><a href="tel:+19135550100">+1 (913) 555-0100</a><br><a href="mailto:info@example.com">info@example.com</a></p>
+                  <h3>Business hours</h3><dl class="hours"><dt>Monday–Friday</dt><dd>9:00 AM – 6:00 PM</dd><dt>Saturday</dt><dd>10:00 AM – 4:00 PM</dd><dt>Sunday</dt><dd>Closed</dd></dl>
+                </div>
+              </section>
+              <section class="shell section departments"><h2>How can we help?</h2><div class="contact-grid">
+                <article class="contact-card"><h3>Vehicle sales</h3><p>Ask about inventory, test drives and vehicle options.</p><p><a href="tel:+19135550101">+1 (913) 555-0101</a><br><a href="mailto:sales@example.com">sales@example.com</a></p></article>
+                <article class="contact-card"><h3>Customer support</h3><p>Get assistance with service, dealership reviews and general questions.</p><p><a href="tel:+19135550102">+1 (913) 555-0102</a><br><a href="mailto:support@example.com">support@example.com</a></p></article>
+              </div><img class="contact-banner" src="images/contact-vehicles.jpg" alt="Vehicles in a contemporary dealership showroom" width="1000" height="600" loading="lazy"></section>
+              <p class="shell note">Educational demonstration: all contact details and business hours are fictional. Photographs are illustrative and do not depict this fictional dealership.</p>
+            </main>
+            <footer class="footer"><div class="shell"><p>Cars Dealership &middot; Full-stack capstone project</p><p>Photography: <a href="https://unsplash.com/photos/luxury-cars-are-on-display-in-a-showroom-tkWYw_15Fsk">Leiada Krözjhen</a> and <a href="https://unsplash.com/photos/luxury-cars-displayed-in-a-showroom-with-balloons-d16zCJfQ93Y">Vadym Kudriavtsev</a> via Unsplash.</p></div></footer>
+          </body>
+          </html>
+          HTML
+          cat > contact.css <<'CSS'
+          .contact-layout{display:grid;grid-template-columns:1.05fr 1fr;gap:2rem;align-items:start}
+          .contact-image{position:relative;overflow:hidden;border-radius:12px;background:#10243a}
+          .contact-image img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
+          .image-caption{padding:1rem 1.25rem;color:white;font-weight:600}
+          .contact-card{background:#fff;border:1px solid #dce4eb;border-radius:12px;padding:1.6rem;box-shadow:0 6px 24px #10243a0c}
+          .contact-card h2,.contact-card h3{color:#10243a;margin:0 0 .65rem}
+          .contact-card h3{font-size:1.05rem;margin-top:1.25rem}
+          .contact-card p{line-height:1.65;color:#5b6d7c;margin:.4rem 0}
+          .contact-card address{font-style:normal;line-height:1.55;color:#5b6d7c}
+          .contact-card a{color:#154b79;overflow-wrap:anywhere}
+          .contact-card a:hover{text-decoration:underline}
+          .hours{display:grid;grid-template-columns:auto 1fr;gap:.5rem 1rem;color:#5b6d7c;font-size:.95rem}
+          .hours dd{margin:0;text-align:right}
+          .contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin-top:1rem}
+          .contact-banner{display:block;width:100%;max-height:300px;height:auto;object-fit:cover;border-radius:12px;margin-top:1.5rem}
+          .navigation a[aria-current="page"]{color:#f2a93b;font-weight:700;border-bottom:2px solid #f2a93b}
+          .footer a{color:inherit;text-decoration:underline}
+          @media(max-width:760px){.contact-layout,.contact-grid{grid-template-columns:1fr}.contact-card{padding:1.25rem}.hours{font-size:.875rem}}
+          CSS
+      - name: Verify Django and all page resources
+        run: |
+          set -euo pipefail
+          python -m pip install -r server/requirements.txt
+          python server/manage.py check
+          python -u server/manage.py runserver 127.0.0.1:8000 --noreload > /tmp/contact-server.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/static/Contact.html | grep 'Contact Us'
+          for asset in Contact.html About.html styles.css contact.css images/contact-showroom.jpg images/contact-vehicles.jpg; do
+            curl -fsS -o /dev/null -w '%{http_code} %{url_effective}\n' "http://127.0.0.1:8000/static/$asset"
+          done
+      - name: Publish verified files
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/frontend/static/Contact.html server/frontend/static/contact.css server/frontend/static/images/contact-showroom.jpg server/frontend/static/images/contact-vehicles.jpg
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add responsive Contact Us page and verified assets'
+            git push
+          fi
