@@ -1,0 +1,107 @@
+name: Implement and verify Django login
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-login.yml']
+permissions:
+  contents: write
+jobs:
+  verify-login:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Implement session authentication
+        run: |
+          set -euo pipefail
+          cat > server/dealership/auth_views.py <<'PY'
+          import json
+
+          from django.contrib.auth import authenticate, login, logout
+          from django.http import JsonResponse
+          from django.middleware.csrf import get_token
+          from django.views.decorators.csrf import ensure_csrf_cookie
+          from django.views.decorators.http import require_http_methods, require_POST
+
+
+          @require_http_methods(['GET', 'POST'])
+          @ensure_csrf_cookie
+          def login_user(request):
+              if request.method == 'GET':
+                  return JsonResponse({
+                      'csrfToken': get_token(request),
+                      'authenticated': request.user.is_authenticated,
+                      'userName': request.user.get_username() if request.user.is_authenticated else '',
+                  })
+              try:
+                  data = json.loads(request.body)
+              except (json.JSONDecodeError, UnicodeDecodeError):
+                  return JsonResponse({'status': 'Invalid JSON'}, status=400)
+              if not isinstance(data, dict):
+                  return JsonResponse({'status': 'Invalid JSON'}, status=400)
+              username = data.get('username', data.get('userName'))
+              password = data.get('password')
+              if not isinstance(username, str) or not isinstance(password, str) or not username or not password:
+                  return JsonResponse({'status': 'Username and password required'}, status=400)
+              user = authenticate(request, username=username, password=password)
+              if user is None:
+                  return JsonResponse({'status': 'Invalid credentials'}, status=401)
+              login(request, user)
+              return JsonResponse({'userName': user.get_username(), 'status': 'Authenticated'})
+
+
+          @require_POST
+          def logout_user(request):
+              logout(request)
+              return JsonResponse({'userName': '', 'status': 'Logged out'})
+          PY
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('server/dealership/urls.py')
+          code = path.read_text()
+          if 'from .auth_views import login_user, logout_user' not in code:
+              code += "\nfrom .auth_views import login_user, logout_user\n\nurlpatterns += [\n    path('djangoapp/login', login_user, name='login_user'),\n    path('djangoapp/logout', logout_user, name='logout_user'),\n]\n"
+              path.write_text(code)
+          PY
+      - name: Install Django and migrate test database
+        run: |
+          set -euo pipefail
+          python -m pip install -r server/requirements.txt
+          python server/manage.py check
+          python server/manage.py migrate --noinput
+      - name: Execute real cURL login and verify session
+        run: |
+          set -euo pipefail
+          DEMO_PASSWORD="$(python -c 'import secrets; print("Demo-" + secrets.token_hex(12))')"
+          export DEMO_PASSWORD
+          python server/manage.py shell -c 'import os; from django.contrib.auth import get_user_model; U=get_user_model(); u, _=U.objects.get_or_create(username="capstone_demo"); u.set_password(os.environ["DEMO_PASSWORD"]); u.save()'
+          python -u server/manage.py runserver 127.0.0.1:8000 --noreload > /tmp/login-server.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; rm -f cookies.txt' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health/
+          csrf_token=$(curl -fsS -c cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; print(json.load(sys.stdin)["csrfToken"])')
+          payload=$(python -c 'import json,os; print(json.dumps({"username":"capstone_demo","password":os.environ["DEMO_PASSWORD"]}))')
+          {
+            printf '%s\n' '# Django session authentication test; disposable CI-only account.'
+            cat <<'COMMANDS'
+          csrf_token=$(curl -fsS -c cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; print(json.load(sys.stdin)["csrfToken"])')
+          payload=$(python -c 'import json,os; print(json.dumps({"username":"capstone_demo","password":os.environ["DEMO_PASSWORD"]}))')
+          curl -sS --fail-with-body -b cookies.txt -c cookies.txt -X POST -H 'Content-Type: application/json' -H "X-CSRFToken: $csrf_token" --data "$payload" -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/login
+          COMMANDS
+            curl -sS --fail-with-body -b cookies.txt -c cookies.txt -X POST -H 'Content-Type: application/json' -H "X-CSRFToken: $csrf_token" --data "$payload" -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/login
+          } | tee loginuser
+          grep -F 'HTTP status: 200' loginuser
+          grep -F '"status": "Authenticated"' loginuser
+          curl -fsS -b cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; data=json.load(sys.stdin); assert data["authenticated"] and data["userName"] == "capstone_demo"; print("Authenticated session verified")'
+      - name: Publish tested authentication and login transcript
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/dealership/auth_views.py server/dealership/urls.py loginuser
+          if ! git diff --cached --quiet; then
+            git commit -m 'Implement Django session login and record successful cURL test'
+            git push
+          fi
