@@ -20,3 +20,10 @@ urlpatterns += [
     path('djangoapp/login', login_user, name='login_user'),
     path('djangoapp/logout', logout_user, name='logout_user'),
 ]
+
+from .register_views import register_page, register_user
+
+urlpatterns += [
+    path('register/', register_page, name='register_page'),
+    path('djangoapp/register', register_user, name='register_user'),
+]
