@@ -1,0 +1,111 @@
+name: Verify dealership listing and lookup APIs
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-dealers.yml']
+permissions:
+  contents: write
+jobs:
+  verify-dealers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Implement dealership listing and lookup
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('server/dealers/views.py')
+          code = p.read_text()
+          if 'def serialize_dealer(' not in code:
+              p.write_text(code + '''
+
+          from django.db.models import Q
+
+          def serialize_dealer(dealer):
+              return {
+                  'id': dealer.id,
+                  'full_name': dealer.full_name,
+                  'short_name': dealer.short_name,
+                  'city': dealer.city,
+                  'state': dealer.state,
+                  'st': dealer.st,
+                  'address': dealer.address,
+                  'zip': dealer.zip_code,
+              }
+
+          @require_GET
+          def get_all_dealers(request):
+              dealers = Dealer.objects.all().order_by('id')
+              return JsonResponse({'status': 200, 'dealers': [serialize_dealer(d) for d in dealers]})
+
+          @require_GET
+          def get_dealer_by_id(request, dealer_id):
+              dealer = Dealer.objects.filter(pk=dealer_id).first()
+              if dealer is None:
+                  return JsonResponse({'status': 404, 'message': 'Dealership not found'}, status=404)
+              return JsonResponse({'status': 200, 'dealer': serialize_dealer(dealer)})
+
+          @require_GET
+          def get_dealers_by_state(request, state):
+              dealers = Dealer.objects.filter(Q(state__iexact=state) | Q(st__iexact=state)).order_by('id')
+              return JsonResponse({'status': 200, 'dealers': [serialize_dealer(d) for d in dealers]})
+          ''')
+          p = Path('server/dealership/urls.py')
+          code = p.read_text()
+          if 'from dealers.views import get_all_dealers' not in code:
+              p.write_text(code + "\nfrom dealers.views import get_all_dealers, get_dealer_by_id, get_dealers_by_state\n\nurlpatterns += [\n    path('djangoapp/get_dealers', get_all_dealers, name='get_all_dealers'),\n    path('djangoapp/dealer/<int:dealer_id>', get_dealer_by_id, name='get_dealer_by_id'),\n    path('djangoapp/get_dealers/<str:state>', get_dealers_by_state, name='get_dealers_by_state'),\n]\n")
+          PY
+      - name: Test actual cURL requests against database-backed API
+        run: |
+          set -euo pipefail
+          python -m pip install -r server/requirements.txt
+          python server/manage.py check
+          python server/manage.py migrate --noinput
+          python server/manage.py loaddata dealership_demo
+          python -u server/manage.py runserver 127.0.0.1:8000 --noreload > /tmp/dealers.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          curl -fsS --max-time 10 --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health/
+          record_request() {
+            local output="$1" endpoint="$2" description="$3"
+            {
+              printf '# %s (fictional demo fixture).\n' "$description"
+              printf 'curl -sS --fail-with-body --max-time 10 -w "\\nHTTP status: %%{http_code}\\n" http://127.0.0.1:8000%s\n' "$endpoint"
+              curl -sS --fail-with-body --max-time 10 -w '\nHTTP status: %{http_code}\n' "http://127.0.0.1:8000$endpoint"
+            } | tee "$output"
+          }
+          record_request getalldealers /djangoapp/get_dealers 'Retrieve all dealerships'
+          record_request getdealerbyid /djangoapp/dealer/1 'Retrieve dealership ID 1'
+          record_request getdealersbyState /djangoapp/get_dealers/Kansas 'Retrieve dealerships in Kansas'
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          def response(name):
+              lines = Path(name).read_text().splitlines()
+              assert lines[-1] == 'HTTP status: 200'
+              return json.loads(lines[2])
+          all_dealers = response('getalldealers')['dealers']
+          assert len(all_dealers) == 4 and {d['id'] for d in all_dealers} == {1, 2, 3, 4}
+          one = response('getdealerbyid')['dealer']
+          assert one['id'] == 1 and one == all_dealers[0]
+          kansas = response('getdealersbyState')['dealers']
+          assert len(kansas) == 2 and all(d['state'] == 'Kansas' for d in kansas)
+          print('Verified: four dealerships, dealership 1, and two Kansas dealerships.')
+          PY
+          code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/djangoapp/dealer/999)
+          test "$code" = 404
+      - name: Publish verified dealership APIs and transcripts
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/dealers/views.py server/dealership/urls.py getalldealers getdealerbyid getdealersbyState
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add dealership listing and lookup APIs with verified cURL transcripts'
+            git push
+          fi
