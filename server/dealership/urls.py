@@ -33,3 +33,11 @@ from dealers.views import get_dealer_reviews
 urlpatterns += [
     path('djangoapp/reviews/<int:dealer_id>', get_dealer_reviews, name='get_dealer_reviews'),
 ]
+
+from dealers.views import get_all_dealers, get_dealer_by_id, get_dealers_by_state
+
+urlpatterns += [
+    path('djangoapp/get_dealers', get_all_dealers, name='get_all_dealers'),
+    path('djangoapp/dealer/<int:dealer_id>', get_dealer_by_id, name='get_dealer_by_id'),
+    path('djangoapp/get_dealers/<str:state>', get_dealers_by_state, name='get_dealers_by_state'),
+]

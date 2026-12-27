@@ -1,0 +1,4 @@
+# Retrieve all dealerships (fictional demo fixture).
+curl -sS --fail-with-body --max-time 10 -w "\nHTTP status: %{http_code}\n" http://127.0.0.1:8000/djangoapp/get_dealers
+{"status": 200, "dealers": [{"id": 1, "full_name": "Demo Kansas City Motors", "short_name": "KC Motors", "city": "Kansas City", "state": "Kansas", "st": "KS", "address": "100 Example Motor Drive", "zip": "66101"}, {"id": 2, "full_name": "Demo Topeka Auto Center", "short_name": "Topeka Auto", "city": "Topeka", "state": "Kansas", "st": "KS", "address": "200 Example Auto Avenue", "zip": "66603"}, {"id": 3, "full_name": "Demo St. Louis Car Center", "short_name": "St. Louis Cars", "city": "St. Louis", "state": "Missouri", "st": "MO", "address": "300 Example Car Lane", "zip": "63101"}, {"id": 4, "full_name": "Demo Austin Vehicle Sales", "short_name": "Austin Vehicles", "city": "Austin", "state": "Texas", "st": "TX", "address": "400 Example Vehicle Way", "zip": "78701"}]}
+HTTP status: 200

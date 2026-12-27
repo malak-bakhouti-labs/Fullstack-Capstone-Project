@@ -1,0 +1,4 @@
+# Retrieve dealership ID 1 (fictional demo fixture).
+curl -sS --fail-with-body --max-time 10 -w "\nHTTP status: %{http_code}\n" http://127.0.0.1:8000/djangoapp/dealer/1
+{"status": 200, "dealer": {"id": 1, "full_name": "Demo Kansas City Motors", "short_name": "KC Motors", "city": "Kansas City", "state": "Kansas", "st": "KS", "address": "100 Example Motor Drive", "zip": "66101"}}
+HTTP status: 200
