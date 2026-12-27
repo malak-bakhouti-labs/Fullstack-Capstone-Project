@@ -1,3 +1,4 @@
+from dealers.portal import dealer_list, dealer_detail, add_review, PortalLogin, PortalLogout
 from django.contrib import admin
 from django.http import HttpResponse, JsonResponse
 from django.urls import path
@@ -9,7 +10,7 @@ def health(request):
     return JsonResponse({'status': 'ok'})
 
 urlpatterns = [
-    path('', home, name='home'),
+    path('', dealer_list, name='home'),
     path('health/', health, name='health'),
     path('admin/', admin.site.urls),
 ]
@@ -50,3 +51,10 @@ urlpatterns += [
 
 from dealers.views import analyze_review
 urlpatterns += [path('djangoapp/analyze_review/<path:text>', analyze_review, name='analyze_review')]
+
+urlpatterns += [
+    path('login/', PortalLogin.as_view(), name='portal_login'),
+    path('logout/', PortalLogout.as_view(), name='portal_logout'),
+    path('dealers/<int:dealer_id>/', dealer_detail, name='dealer_detail'),
+    path('dealers/<int:dealer_id>/review/', add_review, name='add_review'),
+]
