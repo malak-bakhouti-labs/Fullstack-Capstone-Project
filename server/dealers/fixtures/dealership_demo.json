@@ -1,0 +1,9 @@
+[
+  {"model":"dealers.dealer","pk":1,"fields":{"full_name":"Demo Kansas City Motors","short_name":"KC Motors","city":"Kansas City","state":"Kansas","st":"KS","address":"100 Example Motor Drive","zip_code":"66101"}},
+  {"model":"dealers.dealer","pk":2,"fields":{"full_name":"Demo Topeka Auto Center","short_name":"Topeka Auto","city":"Topeka","state":"Kansas","st":"KS","address":"200 Example Auto Avenue","zip_code":"66603"}},
+  {"model":"dealers.dealer","pk":3,"fields":{"full_name":"Demo St. Louis Car Center","short_name":"St. Louis Cars","city":"St. Louis","state":"Missouri","st":"MO","address":"300 Example Car Lane","zip_code":"63101"}},
+  {"model":"dealers.dealer","pk":4,"fields":{"full_name":"Demo Austin Vehicle Sales","short_name":"Austin Vehicles","city":"Austin","state":"Texas","st":"TX","address":"400 Example Vehicle Way","zip_code":"78701"}},
+  {"model":"dealers.dealerreview","pk":1,"fields":{"dealer":1,"user":null,"name":"Alex Demo","review":"Demo review: Helpful staff and quick service.","purchase":true,"purchase_date":"2025-06-10","car_make":"Toyota","car_model":"Camry","car_year":2024,"sentiment":"positive"}},
+  {"model":"dealers.dealerreview","pk":2,"fields":{"dealer":1,"user":null,"name":"Jordan Demo","review":"Demo review: The appointment started late.","purchase":false,"purchase_date":null,"car_make":"","car_model":"","car_year":null,"sentiment":"negative"}},
+  {"model":"dealers.dealerreview","pk":3,"fields":{"dealer":2,"user":null,"name":"Taylor Demo","review":"Demo review: Clear explanations and a friendly team.","purchase":true,"purchase_date":"2025-05-12","car_make":"Honda","car_model":"Civic","car_year":2024,"sentiment":"positive"}}
+]

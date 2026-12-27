@@ -27,3 +27,9 @@ urlpatterns += [
     path('register/', register_page, name='register_page'),
     path('djangoapp/register', register_user, name='register_user'),
 ]
+
+from dealers.views import get_dealer_reviews
+
+urlpatterns += [
+    path('djangoapp/reviews/<int:dealer_id>', get_dealer_reviews, name='get_dealer_reviews'),
+]
