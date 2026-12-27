@@ -13,3 +13,10 @@ urlpatterns = [
     path('health/', health, name='health'),
     path('admin/', admin.site.urls),
 ]
+
+from .auth_views import login_user, logout_user
+
+urlpatterns += [
+    path('djangoapp/login', login_user, name='login_user'),
+    path('djangoapp/logout', logout_user, name='logout_user'),
+]

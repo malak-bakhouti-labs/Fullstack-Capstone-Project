@@ -1,0 +1,6 @@
+# Django session authentication test; disposable CI-only account.
+csrf_token=$(curl -fsS -c cookies.txt http://127.0.0.1:8000/djangoapp/login | python -c 'import json,sys; print(json.load(sys.stdin)["csrfToken"])')
+payload=$(python -c 'import json,os; print(json.dumps({"username":"capstone_demo","password":os.environ["DEMO_PASSWORD"]}))')
+curl -sS --fail-with-body -b cookies.txt -c cookies.txt -X POST -H 'Content-Type: application/json' -H "X-CSRFToken: $csrf_token" --data "$payload" -w '\nHTTP status: %{http_code}\n' http://127.0.0.1:8000/djangoapp/login
+{"userName": "capstone_demo", "status": "Authenticated"}
+HTTP status: 200
