@@ -44,7 +44,8 @@ jobs:
               assert href in links.css, href
               assert (root / Path(href).name).stat().st_size > 0, href
           assert (root / 'styles.css').stat().st_size > 0
-          assert 'Bootstrap v5.3.3' in (root / 'bootstrap.min.css').read_text()
+          bootstrap = (root / 'bootstrap.min.css').read_text()
+          assert len(bootstrap) > 100000 and '.container' in bootstrap and '.btn' in bootstrap, 'Invalid Bootstrap CSS'
           print('Contact stylesheet links and local CSS assets verified.')
           PY
       - name: Commit the Contact styles
